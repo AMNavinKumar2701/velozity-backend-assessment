@@ -35,7 +35,7 @@ The following technical requirements from the assessment guidelines have been im
 1. Clone the repository and navigate into the directory.
 2. Copy the environment variables template:
    ```bash
-   cp .env.example .env
+   cp .env
    ```
 3. Start the infrastructure and application using Docker Compose:
    ```bash
