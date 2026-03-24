@@ -1,0 +1,189 @@
+
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id        String   @id @default(uuid()) 
+  name      String                         
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         User[]
+  apiKeys       ApiKey[]
+  auditLogs     AuditLog[]
+  emailLogs     EmailLog[]
+  tenantMetrics    TenantMetrics[]
+  endpointMetrics EndpointMetric[]
+
+  @@map("tenants") 
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String
+  name      String
+  role      Role     @default(MEMBER)
+
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  apiKeys   ApiKey[]
+
+  @@unique([email, tenantId])
+
+  @@index([tenantId])
+
+  @@map("users")
+}
+
+enum Role {
+  OWNER  
+  MEMBER 
+}
+
+model ApiKey {
+  id         String    @id @default(uuid())
+
+  keyHash    String    @unique
+
+  keyPrefix  String
+
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+
+  isActive   Boolean   @default(true)
+
+  expiresAt  DateTime?
+
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([tenantId])
+  @@index([keyHash]) 
+
+  @@map("api_keys")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid())
+
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+
+  userId       String?
+
+  apiKeyId     String?
+
+  action       String
+
+  resourceType String
+
+  resourceId   String?
+
+  previousValue Json?
+  newValue      Json?
+
+  ipAddress    String?
+
+  chainHash    String
+
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId, createdAt])    
+  @@index([tenantId, userId])       
+  @@index([tenantId, action])       
+  @@index([tenantId, resourceType]) 
+
+  @@map("audit_logs")
+}
+
+model EmailLog {
+  id           String      @id @default(uuid())
+  tenantId     String
+  tenant       Tenant      @relation(fields: [tenantId], references: [id])
+
+  recipient    String     
+  templateName String     
+  status       EmailStatus @default(PENDING)
+
+  attemptCount Int         @default(0)
+
+  jobId        String?
+
+  error        String?
+
+  sentAt       DateTime?
+
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([tenantId])
+
+  @@map("email_logs")
+}
+
+enum EmailStatus {
+  PENDING    
+  SENT       
+  FAILED     
+  DEAD_LETTER
+}
+
+model TenantMetrics {
+  id                String   @id @default(uuid())
+  tenantId          String
+  tenant            Tenant   @relation(fields: [tenantId], references: [id])
+
+  billingPeriod     String
+
+  totalRequests     Int      @default(0)
+  rateLimitBreaches Int      @default(0)
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([tenantId, billingPeriod])
+  @@index([tenantId])
+
+  @@map("tenant_metrics")
+}
+
+model RequestLog {
+  id             String   @id @default(uuid())
+  responseTimeMs Int     
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+
+  @@map("request_logs")
+}
+
+model EndpointMetric {
+  id            String   @id @default(uuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+  billingPeriod String  
+  endpoint      String  
+  count         Int      @default(0)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([tenantId, billingPeriod, endpoint])
+  @@index([tenantId, billingPeriod])
+
+  @@map("endpoint_metrics")
+}

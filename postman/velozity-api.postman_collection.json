@@ -1,0 +1,416 @@
+{
+  "info": {
+    "name": "Velozity Global Solutions API",
+    "description": "Complete API collection for the Multi-Tenant REST API assessment.\n\nSetup:\n1. Run the seed script: npm run prisma:seed\n2. Copy the printed API keys into the collection variables below\n3. Set OWNER_KEY and MEMBER_KEY for Acme Corp (or Globex Inc)\n4. Set INTERNAL_KEY to the value of INTERNAL_API_KEY in your .env\n\nAll authenticated endpoints use: Authorization: Bearer {{OWNER_KEY}}",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "BASE_URL",     "value": "http://localhost:3000/api/v1", "type": "string" },
+    { "key": "OWNER_KEY",    "value": "PASTE_ACME_OWNER_KEY_HERE",   "type": "string" },
+    { "key": "MEMBER_KEY",   "value": "PASTE_ACME_MEMBER_KEY_HERE",  "type": "string" },
+    { "key": "INTERNAL_KEY", "value": "dev_internal_key_change_in_prod", "type": "string" },
+    { "key": "USER_ID",      "value": "",                            "type": "string" },
+    { "key": "KEY_ID",       "value": "",                            "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Tenant",
+      "item": [
+        {
+          "name": "GET /tenants/me",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/tenants/me", "host": ["{{BASE_URL}}"], "path": ["tenants", "me"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "POST /users — Invite user (Owner only)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const json = pm.response.json();",
+                "if (json.data && json.data.id) { pm.collectionVariables.set('USER_ID', json.data.id); }",
+                "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                "pm.test('Has rate limit headers', () => {",
+                "  pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist;",
+                "  pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist;",
+                "  pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist;",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"newuser@acme.com\",\n  \"name\": \"New Test User\",\n  \"role\": \"MEMBER\"\n}"
+            },
+            "url": { "raw": "{{BASE_URL}}/users", "host": ["{{BASE_URL}}"], "path": ["users"] }
+          }
+        },
+        {
+          "name": "POST /users — Member role blocked (403)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 403 — Members cannot invite', () => pm.response.to.have.status(403));",
+                "pm.test('Error code is FORBIDDEN', () => {",
+                "  const json = pm.response.json();",
+                "  pm.expect(json.error.code).to.equal('FORBIDDEN');",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{MEMBER_KEY}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"blocked@acme.com\",\n  \"name\": \"Should Fail\",\n  \"role\": \"MEMBER\"\n}"
+            },
+            "url": { "raw": "{{BASE_URL}}/users", "host": ["{{BASE_URL}}"], "path": ["users"] }
+          }
+        },
+        {
+          "name": "GET /users — List users (Owner sees own tenant only)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('All users belong to same tenant', () => {",
+                "  const json = pm.response.json();",
+                "  const tenantIds = [...new Set(json.data.map(u => u.tenantId))];",
+                "  pm.expect(tenantIds.length).to.be.at.most(1);",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/users?limit=10", "host": ["{{BASE_URL}}"], "path": ["users"], "query": [{ "key": "limit", "value": "10" }] }
+          }
+        },
+        {
+          "name": "GET /users/:userId",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/users/{{USER_ID}}", "host": ["{{BASE_URL}}"], "path": ["users", "{{USER_ID}}"] }
+          }
+        },
+        {
+          "name": "PATCH /users/:userId — Update user",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Name\"\n}"
+            },
+            "url": { "raw": "{{BASE_URL}}/users/{{USER_ID}}", "host": ["{{BASE_URL}}"], "path": ["users", "{{USER_ID}}"] }
+          }
+        },
+        {
+          "name": "DELETE /users/:userId",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/users/{{USER_ID}}", "host": ["{{BASE_URL}}"], "path": ["users", "{{USER_ID}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "API Keys",
+      "item": [
+        {
+          "name": "POST /api-keys — Create key (raw shown once)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                "const json = pm.response.json();",
+                "if (json.data && json.data.id) { pm.collectionVariables.set('KEY_ID', json.data.id); }",
+                "pm.test('Raw key is returned (only once)', () => {",
+                "  pm.expect(json.data.rawKey).to.exist;",
+                "  pm.expect(json.data.rawKey).to.match(/^vgk_/);",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/api-keys", "host": ["{{BASE_URL}}"], "path": ["api-keys"] }
+          }
+        },
+        {
+          "name": "POST /api-keys/rotate — Rotate key (15-min grace period)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200 with new key', () => pm.response.to.have.status(200));",
+                "const json = pm.response.json();",
+                "pm.test('New key starts with vgk_', () => pm.expect(json.data.rawKey).to.match(/^vgk_/));",
+                "pm.test('Grace period warning present', () => pm.expect(json.data.warning).to.include('15 minutes'));"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": { "raw": "{{BASE_URL}}/api-keys/rotate", "host": ["{{BASE_URL}}"], "path": ["api-keys", "rotate"] }
+          }
+        },
+        {
+          "name": "GET /api-keys — List keys (no hashes returned)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('No key hashes exposed', () => {",
+                "  const json = pm.response.json();",
+                "  json.data.forEach(k => pm.expect(k.keyHash).to.be.undefined);",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/api-keys", "host": ["{{BASE_URL}}"], "path": ["api-keys"] }
+          }
+        },
+        {
+          "name": "DELETE /api-keys/:keyId — Revoke key",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/api-keys/{{KEY_ID}}", "host": ["{{BASE_URL}}"], "path": ["api-keys", "{{KEY_ID}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Audit Trail",
+      "item": [
+        {
+          "name": "GET /audit — List audit logs (cursor-paginated)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Has pagination meta', () => {",
+                "  const json = pm.response.json();",
+                "  pm.expect(json.meta.pagination).to.exist;",
+                "  pm.expect(json.meta.pagination.hasNextPage).to.be.a('boolean');",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": {
+              "raw": "{{BASE_URL}}/audit?limit=5",
+              "host": ["{{BASE_URL}}"],
+              "path": ["audit"],
+              "query": [{ "key": "limit", "value": "5" }]
+            }
+          }
+        },
+        {
+          "name": "GET /audit — Filter by action",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": {
+              "raw": "{{BASE_URL}}/audit?action=USER_INVITED",
+              "host": ["{{BASE_URL}}"],
+              "path": ["audit"],
+              "query": [{ "key": "action", "value": "USER_INVITED" }]
+            }
+          }
+        },
+        {
+          "name": "GET /audit/verify — Verify chain integrity",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Chain is intact (seeded data has valid chain)', () => {",
+                "  const json = pm.response.json();",
+                "  pm.expect(json.data.isIntact).to.be.true;",
+                "  pm.expect(json.data.firstBrokenEntryId).to.be.null;",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/audit/verify", "host": ["{{BASE_URL}}"], "path": ["audit", "verify"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rate Limiting",
+      "item": [
+        {
+          "name": "GET /users — Check rate limit headers on response",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('X-RateLimit-Limit present', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                "pm.test('X-RateLimit-Remaining present', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                "pm.test('X-RateLimit-Reset present', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/users", "host": ["{{BASE_URL}}"], "path": ["users"] }
+          }
+        },
+        {
+          "name": "Invalid key → 401",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                "pm.test('Error shape matches spec', () => {",
+                "  const json = pm.response.json();",
+                "  pm.expect(json.success).to.be.false;",
+                "  pm.expect(json.error.code).to.equal('UNAUTHORIZED');",
+                "  pm.expect(json.error.message).to.be.a('string');",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer vgk_invalidkeyvalue" }],
+            "url": { "raw": "{{BASE_URL}}/users", "host": ["{{BASE_URL}}"], "path": ["users"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health & Metrics (Internal Key)",
+      "item": [
+        {
+          "name": "GET /health",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Has all required health fields', () => {",
+                "  const json = pm.response.json();",
+                "  pm.expect(json.data.status).to.be.oneOf(['healthy', 'degraded', 'unhealthy']);",
+                "  pm.expect(json.data.services.database.status).to.exist;",
+                "  pm.expect(json.data.services.redis.status).to.exist;",
+                "  pm.expect(json.data.services.queue).to.exist;",
+                "  pm.expect(json.data.performance.avgResponseTimeMs).to.be.a('number');",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{INTERNAL_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/health", "host": ["{{BASE_URL}}"], "path": ["health"] }
+          }
+        },
+        {
+          "name": "GET /metrics",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Has billing period and tenant data', () => {",
+                "  const json = pm.response.json();",
+                "  pm.expect(json.data.billingPeriod).to.match(/^\\d{4}-\\d{2}$/);",
+                "  pm.expect(json.data.tenants).to.be.an('array');",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{INTERNAL_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/metrics", "host": ["{{BASE_URL}}"], "path": ["metrics"] }
+          }
+        },
+        {
+          "name": "GET /health — Tenant key blocked (401)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": ["pm.test('Tenant key cannot access /health (401)', () => pm.response.to.have.status(401));"],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{OWNER_KEY}}" }],
+            "url": { "raw": "{{BASE_URL}}/health", "host": ["{{BASE_URL}}"], "path": ["health"] }
+          }
+        }
+      ]
+    }
+  ]
+}
